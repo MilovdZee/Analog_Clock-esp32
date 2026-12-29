@@ -24,6 +24,12 @@ time_t previousEffectTime = time(nullptr);
 char ssid[60];
 char wifiPassword[60];
 
+boolean autoUpdate = true;        // Install new firmware without asking
+boolean updateRequested = false;  // Set by the update button on the homepage
+
+// Newest version on github, or ERROR_VALUE when unknown
+int newestVersion = ERROR_VALUE;
+
 ClockTFT tft(TFT_CS, TFT_DC, TFT_RST);
 
 WebServer server(80);
@@ -31,6 +37,8 @@ WebServer server(80);
 uint8_t currentFaceNumber;
 HandPosition hoursHandPositions[15];
 HandPosition minutesHandPositions[15];
+
+extern boolean ntpMissed;
 
 // Record the NPT set time
 void timeUpdated(struct timeval *tv) {
@@ -116,6 +124,7 @@ void setup() {
   // Setup the wifi
   EEPROM.get(SSID_ADDR, ssid);
   EEPROM.get(WIFI_PASSWORD_ADDR, wifiPassword);
+  autoUpdate = EEPROM.read(AUTO_UPDATE_ADDR) != AUTO_UPDATE_OFF;
   Serial.printf("\nConnecting to WIFI '%s'... ", String(ssid));
   WiFi.mode(WIFI_STA);
   WiFi.hostname(HOSTNAME);
@@ -150,6 +159,12 @@ void setup() {
   tft.setTextColor(GC9A01A_WHITE);
   tft.setCursor(clock_center_x - width / 2, clock_center_y + 50);
   tft.println(ipAddress);
+
+  // Firmware version, just below the IP address
+  String version = "v" + String(CURRENT_FIRMWARE_VERSION);
+  tft.getTextBounds(version, 0, 100, &xPos, &yPos, &width, &height);
+  tft.setCursor(clock_center_x - width / 2, clock_center_y + 75);
+  tft.println(version);
   delay(1000);
 
   // implement NTP update of timekeeping (with automatic hourly updates)
@@ -166,6 +181,9 @@ void setup() {
   // Setup the web server
   server.on("/", handleRoot);
   server.on("/wifi", handleWifi);
+  server.on("/autoupdate", HTTP_POST, handleAutoUpdate);
+  server.on("/check", HTTP_POST, handleCheck);
+  server.on("/update", HTTP_POST, handleUpdate);
   server.begin();
 
   // Initialize face
@@ -183,8 +201,29 @@ void loop() {
     WiFi.begin();
   }
 
+  static unsigned long lastConnected = 0;
+  if (WiFi.status() == WL_CONNECTED) {
+    lastConnected = millis();
+    // If we booted without wifi, the open setup access point is still active. Close it now.
+    if ((WiFi.getMode() & WIFI_MODE_AP) && WiFi.softAPgetStationNum() == 0) {
+      Serial.println("WiFi is back, closing setup access point");
+      WiFi.softAPdisconnect(true);
+    }
+  } else if (millis() - lastConnected > WIFI_REBOOT_INTERVAL && WiFi.softAPgetStationNum() == 0) {
+    // Last resort. Not done while someone is connected to the setup access point.
+    Serial.println("WiFi down for too long, rebooting...");
+    delay(100);
+    ESP.restart();
+  }
+
   ArduinoOTA.handle();
   server.handleClient();
+
+  if (updateRequested) {
+    updateRequested = false;
+    delay(500);  // give the browser time to receive the page
+    update_firmware_with_retry(newestVersion);
+  }
 
   updateClock();
 
