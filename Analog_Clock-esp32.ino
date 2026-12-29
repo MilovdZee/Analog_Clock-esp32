@@ -24,6 +24,12 @@ time_t previousEffectTime = time(nullptr);
 char ssid[60];
 char wifiPassword[60];
 
+boolean autoUpdate = true;        // Install new firmware without asking
+boolean updateRequested = false;  // Set by the update button on the homepage
+
+// Newest version on github, or ERROR_VALUE when unknown
+int newestVersion = ERROR_VALUE;
+
 ClockTFT tft(TFT_CS, TFT_DC, TFT_RST);
 
 WebServer server(80);
@@ -31,6 +37,8 @@ WebServer server(80);
 uint8_t currentFaceNumber;
 HandPosition hoursHandPositions[15];
 HandPosition minutesHandPositions[15];
+
+extern boolean ntpMissed;
 
 // Record the NPT set time
 void timeUpdated(struct timeval *tv) {
@@ -116,6 +124,7 @@ void setup() {
   // Setup the wifi
   EEPROM.get(SSID_ADDR, ssid);
   EEPROM.get(WIFI_PASSWORD_ADDR, wifiPassword);
+  autoUpdate = EEPROM.read(AUTO_UPDATE_ADDR) != AUTO_UPDATE_OFF;
   Serial.printf("\nConnecting to WIFI '%s'... ", String(ssid));
   WiFi.mode(WIFI_STA);
   WiFi.hostname(HOSTNAME);
@@ -166,6 +175,9 @@ void setup() {
   // Setup the web server
   server.on("/", handleRoot);
   server.on("/wifi", handleWifi);
+  server.on("/autoupdate", HTTP_POST, handleAutoUpdate);
+  server.on("/check", HTTP_POST, handleCheck);
+  server.on("/update", HTTP_POST, handleUpdate);
   server.begin();
 
   // Initialize face
@@ -200,6 +212,12 @@ void loop() {
 
   ArduinoOTA.handle();
   server.handleClient();
+
+  if (updateRequested) {
+    updateRequested = false;
+    delay(500);  // give the browser time to receive the page
+    update_firmware_with_retry(newestVersion);
+  }
 
   updateClock();
 

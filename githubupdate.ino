@@ -62,7 +62,8 @@ boolean check_for_data() {
 
 long read_content_length_from_headers() {
   long content_length = ERROR_VALUE;
-  while (client.available()) {
+  // The response can arrive in parts, so do not stop at the first gap in the data
+  while (client.connected() || client.available()) {
     String line = client.readStringUntil('\n');
     line.trim();
 
@@ -121,7 +122,7 @@ int get_update_version() {
     long content_length = read_content_length_from_headers();
 
     // read the first line of the version file
-    if (content_length != ERROR_VALUE && client.available()) {
+    if (content_length != ERROR_VALUE && check_for_data()) {
       String line = client.readStringUntil('\n');
       line.trim();
       newest_version = atoi(line.c_str());
@@ -156,7 +157,13 @@ void update_firmware(int version) {
         ota_start();
         Update.onProgress(ota_on_progress);
 
-        size_t written = Update.writeStream(client);
+        // writeStream() gives up after 300 empty reads. With the default timeout of a second per read
+        // a stalled download would take more than 5 minutes to fail, now it is about one minute.
+        unsigned long readTimeout = client.getTimeout();
+        client.Stream::setTimeout(100);
+        // Wait for the first byte, writeStream() rejects the update when it is not there in time
+        size_t written = check_for_data() ? Update.writeStream(client) : 0;
+        client.Stream::setTimeout(readTimeout);
 
         if (written == content_length) {
           Serial.println("Firmware written successfully");
@@ -172,7 +179,7 @@ void update_firmware(int version) {
             Serial.println("Unfinished OTA!");
           }
         } else {
-          Serial.printf("Update failed: %s\n", Update.getError());
+          Serial.printf("Update failed: %s\n", Update.errorString());
         }
       } else {
         Serial.println("OTA has not enough space!");
@@ -188,13 +195,27 @@ void update_firmware(int version) {
   client.stop();
 }
 
+// A download can fail halfway, so try a few times. A successful update restarts the clock and does not return.
+void update_firmware_with_retry(int version) {
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    Serial.printf("Update attempt %d...\n", attempt);
+    update_firmware(version);
+    delay(1000);
+  }
+  ntpMissed = true;  // makes updateClock() redraw the whole clock
+}
+
 void check_for_updates() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("Checking for firmware updates... (installed v%d)\n", CURRENT_FIRMWARE_VERSION);
-    int newest_version = get_update_version();
-    if (newest_version > CURRENT_FIRMWARE_VERSION) {
-      Serial.println("Updating firmware...");
-      update_firmware(newest_version);
+    newestVersion = get_update_version();
+    if (newestVersion > CURRENT_FIRMWARE_VERSION) {
+      if (autoUpdate) {
+        Serial.println("Updating firmware...");
+        update_firmware_with_retry(newestVersion);
+      } else {
+        Serial.println("New firmware available, but automatic updates are off");
+      }
     }
   }
 }

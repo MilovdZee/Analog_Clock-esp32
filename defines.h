@@ -1,4 +1,4 @@
-#define CURRENT_FIRMWARE_VERSION 11
+#define CURRENT_FIRMWARE_VERSION 12
 
 #define PASSWORD "RoundClockPassword"
 #define HOSTNAME "RondKlokje"
@@ -6,6 +6,11 @@
 #define SSID_ADDR 0 // String[60]
 #define WIFI_PASSWORD_ADDR (SSID_ADDR + sizeof(ssid)) // String[60]
 #define BRIGHTNESS_ADDR (WIFI_PASSWORD_ADDR + sizeof(wifiPassword)) // int
+#define AUTO_UPDATE_ADDR (BRIGHTNESS_ADDR + sizeof(int)) // uint8_t
+
+// Automatic updates are only off when exactly this value is stored. Clocks that never stored it keep updating.
+#define AUTO_UPDATE_OFF 0xA5
+#define AUTO_UPDATE_ON 0x01
 
 // The timezone to sync the date/time to, using NTP
 #define TZ_Europe_Amsterdam "CET-1CEST,M3.5.0,M10.5.0/3"
@@ -51,7 +56,7 @@ const float pi = 3.14159267 ;
   div.container {\
     display: inline-block;\
     width: 90%;\
-    height: 90%;\
+    min-height: 90%;\
     background: #f8c471;\
     box-shadow: 15px 20px 20px #88888888;\
     border-radius: 20px;\
@@ -71,6 +76,12 @@ const float pi = 3.14159267 ;
   }\
   input[type=\"range\"] {\
     width: 100%;\
+  }\
+  input[type=\"submit\"].inline {\
+    position: static;\
+    width: auto;\
+    height: auto;\
+    padding: .3em 1em;\
   }\
   input[type=\"submit\"] {\
     background: #154360;\
