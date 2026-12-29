@@ -1,4 +1,4 @@
-#define CURRENT_FIRMWARE_VERSION 10
+#define CURRENT_FIRMWARE_VERSION 11
 
 #define PASSWORD "RoundClockPassword"
 #define HOSTNAME "RondKlokje"
@@ -13,6 +13,9 @@
 
 // NTP server list to use for syncing time.
 #define NTP_SERVER "pool.ntp.org"
+
+// Reboot when there has been no wifi connection for this long (in milliseconds)
+#define WIFI_REBOOT_INTERVAL (60 * 60 * 1000UL)
 
 #define NUMBER_OF_FACE_FILES 3
 

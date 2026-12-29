@@ -183,6 +183,21 @@ void loop() {
     WiFi.begin();
   }
 
+  static unsigned long lastConnected = 0;
+  if (WiFi.status() == WL_CONNECTED) {
+    lastConnected = millis();
+    // If we booted without wifi, the open setup access point is still active. Close it now.
+    if ((WiFi.getMode() & WIFI_MODE_AP) && WiFi.softAPgetStationNum() == 0) {
+      Serial.println("WiFi is back, closing setup access point");
+      WiFi.softAPdisconnect(true);
+    }
+  } else if (millis() - lastConnected > WIFI_REBOOT_INTERVAL && WiFi.softAPgetStationNum() == 0) {
+    // Last resort. Not done while someone is connected to the setup access point.
+    Serial.println("WiFi down for too long, rebooting...");
+    delay(100);
+    ESP.restart();
+  }
+
   ArduinoOTA.handle();
   server.handleClient();
 
