@@ -159,6 +159,12 @@ void setup() {
   tft.setTextColor(GC9A01A_WHITE);
   tft.setCursor(clock_center_x - width / 2, clock_center_y + 50);
   tft.println(ipAddress);
+
+  // Firmware version, just below the IP address
+  String version = "v" + String(CURRENT_FIRMWARE_VERSION);
+  tft.getTextBounds(version, 0, 100, &xPos, &yPos, &width, &height);
+  tft.setCursor(clock_center_x - width / 2, clock_center_y + 75);
+  tft.println(version);
   delay(1000);
 
   // implement NTP update of timekeeping (with automatic hourly updates)
